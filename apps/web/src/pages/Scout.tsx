@@ -2,6 +2,8 @@ import { useState, useMemo, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import { useAuthStore } from '../store/authStore';
+import CourtZoneHeatmap from '../components/CourtZoneHeatmap';
+import LiveScoutRecorder from '../components/LiveScoutRecorder';
 import {
   Activity,
   Upload,
@@ -50,7 +52,7 @@ export default function Scout() {
   const teamId = user?.memberships?.[0]?.teamId;
   const queryClient = useQueryClient();
 
-  const [mainTab, setMainTab] = useState<'ARCHIVE' | 'COMPARE_AI' | 'VIDEO_AI'>('ARCHIVE');
+  const [mainTab, setMainTab] = useState<'ARCHIVE' | 'LIVE_SCOUT' | 'COMPARE_AI' | 'VIDEO_AI'>('ARCHIVE');
   const [selectedScoutId, setSelectedScoutId] = useState<string | null>(null);
   const [detailTab, setDetailTab] = useState<'OVERVIEW' | 'PLAYERS' | 'AI' | 'VIDEO_SYNC'>('OVERVIEW');
   const [activeSideView, setActiveSideView] = useState<'HOME' | 'AWAY'>('HOME');
@@ -332,6 +334,17 @@ export default function Scout() {
         >
           <FileCode2 className="w-4 h-4" />
           Scout .dvw & Video Sync
+        </button>
+        <button
+          onClick={() => setMainTab('LIVE_SCOUT')}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            mainTab === 'LIVE_SCOUT'
+              ? 'bg-[#38BDF8] text-[#070B12]'
+              : 'bg-surface border border-border text-text-secondary hover:text-text-primary'
+          }`}
+        >
+          <Play className="w-4 h-4" />
+          Live Scout Recorder
         </button>
         <button
           onClick={() => setMainTab('COMPARE_AI')}
@@ -619,6 +632,20 @@ export default function Scout() {
                         </table>
                       </div>
                     </div>
+
+                    {/* Court Heatmaps (Serve & Attack Zones) */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <CourtZoneHeatmap
+                        title={`Zone Battuta (${activePlayerStats?.name || ''})`}
+                        zones={activePlayerStats?.serveZones || {}}
+                        accentColor="cyan"
+                      />
+                      <CourtZoneHeatmap
+                        title={`Zone Target Attacco (${activePlayerStats?.name || ''})`}
+                        zones={activePlayerStats?.attackTargetZones || {}}
+                        accentColor="amber"
+                      />
+                    </div>
                   </div>
                 )}
 
@@ -889,6 +916,18 @@ export default function Scout() {
             )}
           </div>
         </div>
+      )}
+
+      {/* TAB: LIVE SCOUT RECORDER */}
+      {mainTab === 'LIVE_SCOUT' && (
+        <LiveScoutRecorder
+          teamId={teamId}
+          teamName={user?.memberships?.[0]?.team?.name || 'La Nostra Squadra'}
+          onSaved={(id) => {
+            setSelectedScoutId(id);
+            setMainTab('ARCHIVE');
+          }}
+        />
       )}
 
       {/* TAB 2: COMPARATIVE AI GAME PLAN */}
