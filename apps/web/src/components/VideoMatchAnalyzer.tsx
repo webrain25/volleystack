@@ -64,47 +64,52 @@ export default function VideoMatchAnalyzer({ teamId }: VideoMatchAnalyzerProps) 
   };
 
   /**
-   * Captures a lightweight WebM segment from the local video (even 2GB+)
-   * using an offscreen video + canvas at 2x speed, zero server upload of the full file.
+   * Captures a lightweight WebM segment directly from the loaded playerRef video
+   * using a canvas at 2x speed, zero server upload of the full 2GB+ file.
    */
   const extractSegmentBase64 = async (
-    blobUrl: string,
     startSec: number,
     clipLengthSec: number
   ): Promise<{ base64Data: string; mimeType: string }> => {
+    const videoEl = playerRef.current;
+    if (!videoEl) {
+      throw new Error('Player video non pronto.');
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 640;
+    canvas.height = 360;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Canvas non supportato dal browser.');
+    }
+
+    const wasMuted = videoEl.muted;
+    const prevRate = videoEl.playbackRate || 1;
+    videoEl.muted = true;
+
     return new Promise((resolve, reject) => {
-      const hiddenVideo = document.createElement('video');
-      hiddenVideo.src = blobUrl;
-      hiddenVideo.muted = true;
-      hiddenVideo.playsInline = true;
-      hiddenVideo.crossOrigin = 'anonymous';
-
-      const canvas = document.createElement('canvas');
-      canvas.width = 640;
-      canvas.height = 360;
-      const ctx = canvas.getContext('2d');
-
-      if (!ctx) {
-        reject(new Error('Canvas non supportato dal browser.'));
-        return;
-      }
-
-      hiddenVideo.onloadedmetadata = () => {
-        const maxStart = Math.max(0, (hiddenVideo.duration || startSec + clipLengthSec) - 2);
-        const safeStart = Math.min(startSec, maxStart);
-        hiddenVideo.currentTime = safeStart;
+      const cleanup = () => {
+        videoEl.pause();
+        videoEl.muted = wasMuted;
+        videoEl.playbackRate = prevRate;
       };
 
-      hiddenVideo.onseeked = () => {
+      const startRecording = () => {
         const stream = canvas.captureStream(12);
-        const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp8')
+        const preferredMime = MediaRecorder.isTypeSupported('video/webm;codecs=vp8')
           ? 'video/webm;codecs=vp8'
-          : 'video/webm';
+          : MediaRecorder.isTypeSupported('video/webm')
+          ? 'video/webm'
+          : '';
 
-        const recorder = new MediaRecorder(stream, {
-          mimeType,
-          videoBitsPerSecond: 900_000,
-        });
+        const recorder = new MediaRecorder(
+          stream,
+          preferredMime
+            ? { mimeType: preferredMime, videoBitsPerSecond: 900_000 }
+            : { videoBitsPerSecond: 900_000 }
+        );
+        const outMime = preferredMime ? 'video/webm' : recorder.mimeType || 'video/webm';
         const chunks: BlobPart[] = [];
 
         recorder.ondataavailable = (e) => {
@@ -112,43 +117,57 @@ export default function VideoMatchAnalyzer({ teamId }: VideoMatchAnalyzerProps) 
         };
 
         recorder.onstop = () => {
-          const blob = new Blob(chunks, { type: 'video/webm' });
+          cleanup();
+          const blob = new Blob(chunks, { type: outMime });
+          if (blob.size < 100) {
+            reject(new Error('Clip catturata vuota: riprova con il video in riproduzione.'));
+            return;
+          }
           const reader = new FileReader();
           reader.onload = () => {
             const res = String(reader.result || '');
             const base64Data = res.includes(',') ? res.split(',')[1] : res;
-            resolve({ base64Data, mimeType: 'video/webm' });
+            resolve({ base64Data, mimeType: outMime });
           };
           reader.onerror = () => reject(new Error('Errore lettura clip estratta.'));
           reader.readAsDataURL(blob);
-          hiddenVideo.src = '';
         };
 
-        // Record at 2x playback speed so 20s takes ~10s
         const speed = 2;
-        hiddenVideo.playbackRate = speed;
+        videoEl.playbackRate = speed;
         recorder.start(250);
-        hiddenVideo.play().catch(reject);
+        videoEl.play().catch((err) => {
+          cleanup();
+          reject(err);
+        });
 
         const wallDurationMs = (clipLengthSec / speed) * 1000;
         const startedAt = Date.now();
 
         const drawInterval = window.setInterval(() => {
-          if (!hiddenVideo.paused && !hiddenVideo.ended) {
-            ctx.drawImage(hiddenVideo, 0, 0, canvas.width, canvas.height);
+          if (!videoEl.paused && !videoEl.ended) {
+            ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
           }
           const elapsed = Date.now() - startedAt;
           setCaptureProgress(Math.min(99, Math.round((elapsed / wallDurationMs) * 100)));
 
-          if (elapsed >= wallDurationMs || hiddenVideo.ended) {
+          if (elapsed >= wallDurationMs || videoEl.ended) {
             window.clearInterval(drawInterval);
-            hiddenVideo.pause();
             if (recorder.state !== 'inactive') recorder.stop();
           }
         }, 80);
       };
 
-      hiddenVideo.onerror = () => reject(new Error('Impossibile leggere il video locale.'));
+      if (Math.abs(videoEl.currentTime - startSec) < 0.5 && videoEl.readyState >= 2) {
+        startRecording();
+      } else {
+        const onSeeked = () => {
+          videoEl.removeEventListener('seeked', onSeeked);
+          startRecording();
+        };
+        videoEl.addEventListener('seeked', onSeeked);
+        videoEl.currentTime = startSec;
+      }
     });
   };
 
@@ -183,7 +202,6 @@ export default function VideoMatchAnalyzer({ teamId }: VideoMatchAnalyzerProps) 
       // Otherwise extract the selected segment in browser (works for 2GB+ files!)
       setCaptureProgress(1);
       const { base64Data, mimeType } = await extractSegmentBase64(
-        videoBlobUrl,
         currentTime,
         durationSec
       );
