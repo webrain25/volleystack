@@ -350,6 +350,7 @@ export default async function scoutRoutes(fastify: FastifyInstance) {
         base64Data: z.string().min(50, 'Clip video mancante.'),
         mimeType: z.string().default('video/mp4'),
         focusNote: z.string().max(400).optional(),
+        rosterContext: z.string().max(1200).optional(),
       });
 
       const parsed = schema.safeParse(request.body);

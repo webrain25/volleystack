@@ -4,6 +4,7 @@ import { api } from '../lib/api';
 import { useAuthStore } from '../store/authStore';
 import CourtZoneHeatmap from '../components/CourtZoneHeatmap';
 import LiveScoutRecorder from '../components/LiveScoutRecorder';
+import VideoMatchAnalyzer from '../components/VideoMatchAnalyzer';
 import {
   Activity,
   Upload,
@@ -82,11 +83,6 @@ export default function Scout() {
   const [oppScoutSelections, setOppScoutSelections] = useState<Record<string, 'HOME' | 'AWAY'>>({});
   const [opponentNameInput, setOpponentNameInput] = useState('');
   const [compareReport, setCompareReport] = useState<string | null>(null);
-
-  // Video Clip AI state
-  const [clipFile, setClipFile] = useState<File | null>(null);
-  const [clipFocusNote, setClipFocusNote] = useState('');
-  const [clipAnalysis, setClipAnalysis] = useState<string | null>(null);
 
   const { data: listData, isLoading: listLoading } = useQuery<{
     canManage: boolean;
@@ -193,38 +189,6 @@ export default function Scout() {
       setFeedback({
         type: 'error',
         msg: err.response?.data?.error || 'Errore durante il confronto AI.',
-      });
-    },
-  });
-
-  const videoClipMutation = useMutation({
-    mutationFn: async () => {
-      if (!clipFile) throw new Error('Seleziona una clip video.');
-      const base64Data = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => {
-          const result = String(reader.result || '');
-          const base64 = result.includes(',') ? result.split(',')[1] : result;
-          resolve(base64);
-        };
-        reader.onerror = reject;
-        reader.readAsDataURL(clipFile);
-      });
-      return (
-        await api.post(`/teams/${teamId}/scouts/analyze-video-clip`, {
-          base64Data,
-          mimeType: clipFile.type || 'video/mp4',
-          focusNote: clipFocusNote || undefined,
-        })
-      ).data;
-    },
-    onSuccess: (res) => {
-      setClipAnalysis(res.analysis);
-    },
-    onError: (err: any) => {
-      setFeedback({
-        type: 'error',
-        msg: err.response?.data?.error || 'Errore durante l’analisi della clip video.',
       });
     },
   });
@@ -1054,72 +1018,7 @@ export default function Scout() {
       )}
 
       {/* TAB 3: AI VIDEO CLIP ANALYZER */}
-      {mainTab === 'VIDEO_AI' && (
-        <div className="bg-surface/80 border border-border rounded-3xl p-6 space-y-5">
-          <div>
-            <h2 className="text-lg font-black text-text-primary flex items-center gap-2">
-              <Film className="w-5 h-5 text-[#38BDF8]" />
-              AI Video Clip Analyzer (Gemini Multimodal)
-            </h2>
-            <p className="text-xs text-text-secondary mt-1">
-              Carica una breve clip di gioco (15–60 sec, max 18 MB): l’AI riconosce battuta, ricezione, scelta d’alzata, attacco, muro/difesa e suggerisce correzioni tecniche.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <label className="p-6 border-2 border-dashed border-border hover:border-[#38BDF8] rounded-2xl flex flex-col items-center justify-center gap-2 cursor-pointer transition-colors">
-              <Upload className="w-7 h-7 text-[#38BDF8]" />
-              <span className="text-xs font-bold text-text-primary">
-                {clipFile ? clipFile.name : 'Scegli una clip MP4 / MOV / WebM'}
-              </span>
-              <span className="text-[11px] text-text-tertiary">Consigliato: 10–60 secondi (max 18 MB)</span>
-              <input
-                type="file"
-                accept="video/*"
-                className="hidden"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f && f.size > 18 * 1024 * 1024) {
-                    setFeedback({
-                      type: 'error',
-                      msg: 'La clip supera i 18 MB. Taglia una clip più breve (15-45 secondi).',
-                    });
-                    return;
-                  }
-                  setClipFile(f || null);
-                }}
-              />
-            </label>
-
-            <div className="space-y-3">
-              <label className="block text-xs font-bold text-text-secondary">
-                Focus richiesto all’AI (opzionale)
-              </label>
-              <textarea
-                rows={3}
-                value={clipFocusNote}
-                onChange={(e) => setClipFocusNote(e.target.value)}
-                placeholder="Es. Controlla il piazzamento del muro a 2 su palla veloce e la copertura..."
-                className="w-full px-3 py-2 bg-black/25 border border-border rounded-xl text-xs text-text-primary"
-              />
-              <button
-                onClick={() => videoClipMutation.mutate()}
-                disabled={!clipFile || videoClipMutation.isPending}
-                className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#38BDF8] hover:bg-[#0EA5E9] text-[#070B12] text-sm font-black cursor-pointer disabled:opacity-50"
-              >
-                <Sparkles className="w-4 h-4" />
-                {videoClipMutation.isPending ? 'Analisi Video AI in corso...' : 'Analizza Clip con AI'}
-              </button>
-            </div>
-          </div>
-
-          {clipAnalysis && (
-            <div className="p-5 rounded-2xl bg-black/30 border border-white/10 text-sm text-text-primary whitespace-pre-wrap leading-relaxed">
-              {clipAnalysis}
-            </div>
-          )}
-        </div>
-      )}
+      {mainTab === 'VIDEO_AI' && <VideoMatchAnalyzer teamId={teamId} />}
 
       {/* IMPORT .DVW MODAL */}
       {showImportModal && (

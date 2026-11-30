@@ -273,6 +273,7 @@ export async function analyzeVideoClipWithGemini(params: {
   base64Data: string;
   mimeType: string;
   focusNote?: string;
+  rosterContext?: string;
 }): Promise<string> {
   const apiKey = process.env.GEMINI_API_KEY || GEMINI_API_KEY;
   if (!apiKey) {
@@ -283,11 +284,16 @@ export async function analyzeVideoClipWithGemini(params: {
     "Sei uno scoutman professionista di pallavolo. Analizza la clip video caricata e riconosci ogni situazione di gioco visibile: " +
     "1) Tipo di battuta e qualità della ricezione; 2) Scelta dell'alzatore e tipo di palla; 3) Direzione e colpo d'attacco; " +
     "4) Piazzamento muro e difesa; 5) Errore o punto decisivo + consiglio tecnico/tattico per allenatore e giocatori. " +
-    "Usa timestamp approssimativi (es. 00:04) quando descrivi le azioni.";
+    "Se riconosci numeri di maglia presenti nella rosa fornita, associali ai rispettivi nomi. " +
+    "Usa timestamp approssimativi (es. 00:04) quando descrivi le azioni e, in fondo, aggiungi una breve sezione 'Bozza Codici Scout' (es. *07AH#, a04RM-).";
 
-  const promptText = params.focusNote
+  let promptText = params.focusNote
     ? `Analizza questa clip video di pallavolo. Focus richiesto dallo scoutman: ${params.focusNote}`
     : 'Analizza questa clip video di pallavolo descrivendo le azioni, i fondamentali, eventuali errori tecnici e suggerimenti tattici.';
+
+  if (params.rosterContext) {
+    promptText += `\n\nRosa squadra (numeri di maglia e nomi): ${params.rosterContext}`;
+  }
 
   const modelsToTry = [DEFAULT_MODEL, ...FALLBACK_MODELS.filter((m) => m !== DEFAULT_MODEL)];
   let lastError: Error | null = null;
