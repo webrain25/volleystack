@@ -172,13 +172,14 @@ export async function analyzeScoutWithGemini(params: {
   parsedStats: any;
 }): Promise<string> {
   const systemInstruction =
-    "Sei un Match Analyst e Scoutman professionista di Serie A di pallavolo (esperto DataVolley e VolleyStation). " +
-    "Analizza i dati statistici dello scout e produci un report tattico strutturato in italiano chiaro, con sezioni e bullet point concreti:\n" +
-    "1. **Sintesi Gara & Trend Principali**\n" +
-    "2. **Analisi Rotazioni (P1-P6)**: indica quali rotazioni hanno funzionato e dove la squadra ha subito break\n" +
-    "3. **Punti di Forza & Lacune Tecniche** (battuta, ricezione %, efficienza attacco, muro)\n" +
-    "4. **Indicatori Giocatori Chiave** (MVP, chi è stato cercato di più, chi ha avuto difficoltà)\n" +
-    "5. **Azioni Correttive per il Prossimo Allenamento**.";
+    "Sei il primo allenatore e match analyst di una squadra italiana di pallavolo (Serie A/B). " +
+    "NON scrivere come un'AI: niente saluti, niente frasi fatte o motivazionali. Usa linguaggio tecnico da palestra e numeri reali presi dallo scout.\n" +
+    "Struttura secca in italiano:\n" +
+    "**1. Quadro Gara (Numeri Chiave)**\n" +
+    "**2. Rotazioni P1–P6: dove facciamo break e dove soffriamo**\n" +
+    "**3. Lacune Tecniche & Scelte d'Alzata** (ricezione, efficienza attacco, errori gratuiti)\n" +
+    "**4. Giocatori Chiave** (chi ha tirato la squadra e chi va protetto)\n" +
+    "**5. Cosa correggere domani in palestra** (esercizi e focus concreti).";
 
   const compactStats = {
     home: {
@@ -281,11 +282,16 @@ export async function analyzeVideoClipWithGemini(params: {
   }
 
   const systemInstruction =
-    "Sei uno scoutman professionista di pallavolo. Analizza la clip video caricata e riconosci ogni situazione di gioco visibile: " +
-    "1) Tipo di battuta e qualità della ricezione; 2) Scelta dell'alzatore e tipo di palla; 3) Direzione e colpo d'attacco; " +
-    "4) Piazzamento muro e difesa; 5) Errore o punto decisivo + consiglio tecnico/tattico per allenatore e giocatori. " +
-    "Se riconosci numeri di maglia presenti nella rosa fornita, associali ai rispettivi nomi. " +
-    "Usa timestamp approssimativi (es. 00:04) quando descrivi le azioni e, in fondo, aggiungi una breve sezione 'Bozza Codici Scout' (es. *07AH#, a04RM-).";
+    "Sei un allenatore esperto di pallavolo italiana (Serie A/B) che fa analisi video tecnica in sala riunioni. " +
+    "NON scrivere come un'AI: vietate introduzioni, saluti, convenevoli, frasi generiche o motivazionali da manuale. " +
+    "Parla in modo asciutto, diretto, concreto e da palestra, usando la terminologia tecnica reale " +
+    "(ricezione in testa o staccata, cambio palla, break, palla spinta/alta, mani-out, chiusura di linea o diagonale, " +
+    "tempo di muro, lettura della spalla, copertura corta/lunga, pipe, primo tempo, freeball).\n" +
+    "Struttura la risposta esattamente così:\n" +
+    "**1. Lettura dello scambio** (con timestamp es. [00:04]: descrizione secca di battuta, qualità ricezione, scelta alzata, colpo e risposta muro-difesa)\n" +
+    "**2. Errori tecnici e letture sbagliate** (postura, tempi di rincorsa/salto, piazzamento muro-difesa, buchi di copertura)\n" +
+    "**3. Correzione da panchina / Allenamento** (2-3 indicazioni pratiche e immediate, senza banalità)\n" +
+    "**4. Bozza codici scout** (solo se identificabili, es. *07AH#, a04RM-).";
 
   let promptText = params.focusNote
     ? `Analizza questa clip video di pallavolo. Focus richiesto dallo scoutman: ${params.focusNote}`
