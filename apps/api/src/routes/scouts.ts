@@ -6,6 +6,7 @@ import {
   analyzeScoutWithGemini,
   analyzeVideoClipWithGemini,
   compareScoutsWithGemini,
+  synthesizeBatchAnalysisWithGemini,
 } from '../lib/gemini';
 import { hasPermission } from '../lib/permissions';
 
@@ -367,6 +368,50 @@ export default async function scoutRoutes(fastify: FastifyInstance) {
         fastify.log.error(err, 'Video clip AI analysis failed');
         return reply.status(500).send({
           error: err?.message || 'Errore durante l’analisi video AI.',
+        });
+      }
+    }
+  );
+
+  // Synthesize multi-chunk video analysis (half set / full set) into one report + .dvw codes
+  fastify.post(
+    '/synthesize-batch',
+    { preHandler: [fastify.authenticate] },
+    async (request, reply) => {
+      const { teamId } = request.params as { teamId: string };
+
+      const member = await prisma.teamMember.findUnique({
+        where: { userId_teamId: { userId: request.user.id, teamId } },
+      });
+      if (!member) {
+        return reply.status(403).send({ error: 'Non fai parte di questa squadra.' });
+      }
+
+      const schema = z.object({
+        rangeLabel: z.string(),
+        rosterContext: z.string().optional(),
+        chunkResults: z
+          .array(
+            z.object({
+              timeLabel: z.string(),
+              analysis: z.string(),
+            })
+          )
+          .min(1),
+      });
+
+      const parsed = schema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({ error: 'Dati blocco video non validi.' });
+      }
+
+      try {
+        const result = await synthesizeBatchAnalysisWithGemini(parsed.data);
+        return reply.send(result);
+      } catch (err: any) {
+        fastify.log.error(err, 'Batch synthesis failed');
+        return reply.status(500).send({
+          error: err?.message || 'Errore durante l’unione dei blocchi.',
         });
       }
     }

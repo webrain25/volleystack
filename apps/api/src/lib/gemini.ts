@@ -349,6 +349,53 @@ export async function analyzeVideoClipWithGemini(params: {
 }
 
 /**
+ * Unisce le analisi di più blocchi video (es. metà set o set intero) in un unico report da allenatore + codici scout .dvw
+ */
+export async function synthesizeBatchAnalysisWithGemini(params: {
+  rangeLabel: string;
+  rosterContext?: string;
+  chunkResults: Array<{ timeLabel: string; analysis: string }>;
+}): Promise<{ report: string; scoutCodes: string[] }> {
+  const systemInstruction =
+    "Sei il primo allenatore di una squadra italiana di pallavolo (Serie A/B). " +
+    "Hai appena ricevuto le annotazioni cronologiche minuto per minuto di una frazione di partita (es. mezzo set o set intero). " +
+    "Devi unificarle in un **unico report tecnico da spogliatoio** (niente tono da AI, niente frasi generiche, linguaggio diretto da palestra) " +
+    "e raccogliere in un array tutti i codici scout DataVolley validi trovati (formato es. *07AH#, a04RM-, *01SM#).\n" +
+    "Rispondi SOLO con JSON valido (senza markdown/backtick esterni) con questa struttura:\n" +
+    '{"report": string, "scoutCodes": string[]}';
+
+  const combinedText = params.chunkResults
+    .map((c) => `--- BLOCCO ${c.timeLabel} ---\n${c.analysis}`)
+    .join('\n\n');
+
+  const prompt =
+    `Intervallo analizzato: ${params.rangeLabel}.\n` +
+    (params.rosterContext ? `Rosa squadra: ${params.rosterContext}\n\n` : '\n') +
+    `Annotazioni raccolte:\n${combinedText}`;
+
+  try {
+    const raw = await generateWithGemini(prompt, {
+      systemInstruction,
+      temperature: 0.3,
+      maxOutputTokens: 2000,
+    });
+    const cleaned = raw.replace(/```json/gi, '').replace(/```/g, '').trim();
+    const parsed = JSON.parse(cleaned);
+    return {
+      report: parsed.report || combinedText,
+      scoutCodes: Array.isArray(parsed.scoutCodes) ? parsed.scoutCodes : [],
+    };
+  } catch {
+    // Fallback: extract any DV-like codes via regex and return joined report
+    const codeMatches = combinedText.match(/(\*|a)\d{2}[SREABDF].[#+!\-/=]/g) || [];
+    return {
+      report: combinedText,
+      scoutCodes: codeMatches,
+    };
+  }
+}
+
+/**
  * Estrae tipologia, data di rilascio e scadenza da foto o PDF di un certificato medico
  */
 export async function extractMedicalCertificateWithGemini(params: {
