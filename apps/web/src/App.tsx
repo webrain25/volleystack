@@ -1,5 +1,5 @@
 import { Routes, Route, Link, useLocation, Navigate } from 'react-router-dom';
-import { Home, Users, Calendar, WalletCards, User, Bell, LogOut, Croissant, BarChart2, Sun, Moon } from 'lucide-react';
+import { Home, Users, Calendar, WalletCards, User, Bell, LogOut, Croissant, BarChart2, Sun, Moon, FileHeart, Activity } from 'lucide-react';
 import Landing from './pages/Landing';
 import Dashboard from './pages/Dashboard';
 import Events from './pages/Events';
@@ -7,6 +7,8 @@ import Team from './pages/Team';
 import Treasury from './pages/Treasury';
 import Pastes from './pages/Pastes';
 import Stats from './pages/Stats';
+import Scout from './pages/Scout';
+import Certificates from './pages/Certificates';
 import Profile from './pages/Profile';
 import Terms from './pages/Terms';
 import Privacy from './pages/Privacy';
@@ -187,6 +189,9 @@ export default function App() {
             <Link to="/stats" className={`flex items-center space-x-2 px-3 py-2 rounded-xl text-sm font-semibold transition-all ${isActive('/stats') ? 'bg-[#0A4059]/25 border border-[#2A7EA2]/40 text-[#38BDF8] shadow-[0_0_14px_rgba(56,189,248,0.2)]' : 'text-text-secondary hover:text-text-primary hover:bg-surface-hover'}`}>
               <BarChart2 className="h-4 w-4 flex-shrink-0" /> <span>Statistiche</span>
             </Link>
+            <Link to="/scout" className={`flex items-center space-x-2 px-3 py-2 rounded-xl text-sm font-semibold transition-all ${isActive('/scout') ? 'bg-[#0A4059]/25 border border-[#2A7EA2]/40 text-[#38BDF8] shadow-[0_0_14px_rgba(56,189,248,0.2)]' : 'text-text-secondary hover:text-text-primary hover:bg-surface-hover'}`}>
+              <Activity className="h-4 w-4 flex-shrink-0" /> <span>Scoutman</span>
+            </Link>
           </div>
         </div>
 
@@ -250,6 +255,14 @@ export default function App() {
                     >
                       <Users className="w-4 h-4 text-[#38BDF8]" />
                       <span>Rosa Squadra</span>
+                    </Link>
+                    <Link
+                      to="/certificates"
+                      onClick={() => setDesktopMenuOpen(false)}
+                      className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-text-secondary hover:text-text-primary hover:bg-[#162238] transition-colors"
+                    >
+                      <FileHeart className="w-4 h-4 text-[#38BDF8]" />
+                      <span>Certificati Medici</span>
                     </Link>
                   </div>
 
@@ -340,6 +353,22 @@ export default function App() {
                         <Users className="w-4 h-4 text-[#38BDF8]" />
                         <span>Rosa Squadra</span>
                       </Link>
+                      <Link
+                        to="/certificates"
+                        onClick={() => setMobileMenuOpen(false)}
+                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-text-secondary hover:text-text-primary hover:bg-[#162238] transition-colors"
+                      >
+                        <FileHeart className="w-4 h-4 text-[#38BDF8]" />
+                        <span>Certificati Medici</span>
+                      </Link>
+                      <Link
+                        to="/scout"
+                        onClick={() => setMobileMenuOpen(false)}
+                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-text-secondary hover:text-text-primary hover:bg-[#162238] transition-colors"
+                      >
+                        <Activity className="w-4 h-4 text-[#38BDF8]" />
+                        <span>Scoutman & Match Analysis</span>
+                      </Link>
                     </div>
 
                     <div className="pt-1.5">
@@ -378,6 +407,8 @@ export default function App() {
               <Route path="/treasury" element={<ProtectedRoute><Treasury /></ProtectedRoute>} />
               <Route path="/pastes" element={<ProtectedRoute><Pastes /></ProtectedRoute>} />
               <Route path="/stats" element={<ProtectedRoute><Stats /></ProtectedRoute>} />
+              <Route path="/scout" element={<ProtectedRoute><Scout /></ProtectedRoute>} />
+              <Route path="/certificates" element={<ProtectedRoute><Certificates /></ProtectedRoute>} />
               <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
               <Route path="/auth/facebook/callback" element={<FacebookCallback />} />
         <Route path="/auth/google/callback" element={<GoogleCallback />} />

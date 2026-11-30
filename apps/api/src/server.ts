@@ -16,12 +16,15 @@ import pasteRoutes from './routes/pastes';
 import announcementRoutes from './routes/announcements';
 import profileRoutes from './routes/profile';
 import aiRoutes from './routes/ai';
+import certificateRoutes from './routes/certificates';
+import scoutRoutes from './routes/scouts';
 import { Permission, hasPermission } from './lib/permissions';
 import { prisma } from './lib/prisma';
 import { Role } from '@prisma/client';
 
 const server = Fastify({
   logger: true,
+  bodyLimit: 25 * 1024 * 1024,
 });
 
 server.register(cors, {
@@ -91,6 +94,8 @@ server.register(treasuryRoutes, { prefix: '/teams/:teamId' });
 server.register(pasteRoutes, { prefix: '/teams/:teamId/pastes' });
 server.register(announcementRoutes, { prefix: '/teams/:teamId/announcements' });
 server.register(aiRoutes, { prefix: '/teams/:teamId/ai' });
+server.register(certificateRoutes, { prefix: '/teams/:teamId/certificates' });
+server.register(scoutRoutes, { prefix: '/teams/:teamId/scouts' });
 
 server.get('/health', async (request, reply) => {
   return { status: 'ok' };

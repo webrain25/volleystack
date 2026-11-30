@@ -35,6 +35,7 @@ model Team {
   payments  Payment[]
   announcements Announcement[]
   ledgerTransactions LedgerTransaction[]
+  matchScouts MatchScout[]
 }
 
 model TeamMember {
@@ -54,6 +55,7 @@ model TeamMember {
   pastes     Paste[]
   duties     Duty[]
   announcements Announcement[]
+  medicalCertificates MedicalCertificate[]
 
   @@unique([userId, teamId])
 }
@@ -243,4 +245,44 @@ model LedgerTransaction {
   description String
   date        DateTime              @default(now())
   team        Team                  @relation(fields: [teamId], references: [id])
+}
+
+enum MedicalCertificateType {
+  AGONISTIC
+  NON_AGONISTIC
+}
+
+model MedicalCertificate {
+  id             String                 @id @default(uuid())
+  teamMemberId   String
+  type           MedicalCertificateType @default(AGONISTIC)
+  issuedAt       DateTime?
+  expiresAt      DateTime
+  documentUrl    String?
+  notes          String?
+  lastNotifiedAt DateTime?
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+  teamMember     TeamMember             @relation(fields: [teamMemberId], references: [id], onDelete: Cascade)
+}
+
+model MatchScout {
+  id             String   @id @default(uuid())
+  teamId         String
+  title          String
+  matchDate      DateTime?
+  homeTeam       String
+  awayTeam       String
+  ourSide        String   @default("HOME")
+  finalScore     String?
+  setsSummary    Json?
+  parsedStats    Json
+  actions        Json?
+  videoUrl       String?
+  videoOffsetSec Int      @default(0)
+  aiAnalysis     String?
+  createdById    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  team           Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
 }

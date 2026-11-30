@@ -159,3 +159,179 @@ export async function generateCoachSpeech(context: {
       : `Massima concentrazione fin dal riscaldamento! Gli automatismi che proviamo oggi sono i punti che faremo sabato in partita. Intensità, grinta e supporto reciproco su ogni scambio!`;
   }
 }
+
+/**
+ * Analisi tattica AI di uno scout DataVolley (.dvw)
+ */
+export async function analyzeScoutWithGemini(params: {
+  title: string;
+  homeTeam: string;
+  awayTeam: string;
+  ourSide: string;
+  finalScore?: string | null;
+  parsedStats: any;
+}): Promise<string> {
+  const systemInstruction =
+    "Sei un Match Analyst e Scoutman professionista di Serie A di pallavolo (esperto DataVolley e VolleyStation). " +
+    "Analizza i dati statistici dello scout e produci un report tattico strutturato in italiano chiaro, con sezioni e bullet point concreti:\n" +
+    "1. **Sintesi Gara & Trend Principali**\n" +
+    "2. **Analisi Rotazioni (P1-P6)**: indica quali rotazioni hanno funzionato e dove la squadra ha subito break\n" +
+    "3. **Punti di Forza & Lacune Tecniche** (battuta, ricezione %, efficienza attacco, muro)\n" +
+    "4. **Indicatori Giocatori Chiave** (MVP, chi è stato cercato di più, chi ha avuto difficoltà)\n" +
+    "5. **Azioni Correttive per il Prossimo Allenamento**.";
+
+  const compactStats = {
+    home: {
+      name: params.parsedStats?.home?.name,
+      serve: params.parsedStats?.home?.serve,
+      reception: params.parsedStats?.home?.reception,
+      attack: params.parsedStats?.home?.attack,
+      block: params.parsedStats?.home?.block,
+      rotations: params.parsedStats?.home?.rotations,
+      topPlayers: (params.parsedStats?.home?.players || []).slice(0, 8),
+    },
+    away: {
+      name: params.parsedStats?.away?.name,
+      serve: params.parsedStats?.away?.serve,
+      reception: params.parsedStats?.away?.reception,
+      attack: params.parsedStats?.away?.attack,
+      block: params.parsedStats?.away?.block,
+      rotations: params.parsedStats?.away?.rotations,
+      topPlayers: (params.parsedStats?.away?.players || []).slice(0, 8),
+    },
+  };
+
+  const prompt =
+    `Partita: ${params.title} (${params.homeTeam} vs ${params.awayTeam}, Risultato: ${params.finalScore || 'N/D'}).\n` +
+    `Prospettiva richiesta (nostra squadra): ${params.ourSide}.\n` +
+    `Dati statistici estratti dal file .dvw:\n${JSON.stringify(compactStats)}`;
+
+  return await generateWithGemini(prompt, {
+    systemInstruction,
+    temperature: 0.4,
+    maxOutputTokens: 1600,
+  });
+}
+
+/**
+ * Analisi comparativa AI: Nostra Squadra vs Avversari (Piano Gara)
+ */
+export async function compareScoutsWithGemini(params: {
+  ourScouts: Array<{ title: string; ourSide: string; parsedStats: any }>;
+  opponentScouts: Array<{ title: string; opponentSide: string; parsedStats: any }>;
+  opponentName?: string;
+}): Promise<string> {
+  const systemInstruction =
+    "Sei il Match Analyst capo di una squadra di pallavolo. Devi preparare il **Piano Gara Pre-Partita** confrontando gli scout della nostra squadra con gli scout dell'avversario. " +
+    "Rispondi in italiano con sezioni operative:\n" +
+    "1. **Identikit Avversario & Lacune da Sfruttare** (ricevitori deboli, rotazioni in cui fatica, zone di battuta consigliate)\n" +
+    "2. **Tendenze Offensive Avversarie & Piano Muro/Difesa** (attaccanti principali, distribuzione)\n" +
+    "3. **I Nostri Punti di Forza vs Le Nostre Vulnerabilità** (cosa proteggere in ricezione/rotazione)\n" +
+    "4. **3 Regole d'Oro per Vincere la Partita**.";
+
+  const summarize = (s: any, side: 'HOME' | 'AWAY') => {
+    const t = side === 'HOME' ? s?.home : s?.away;
+    return {
+      name: t?.name,
+      serve: t?.serve,
+      reception: t?.reception,
+      attack: t?.attack,
+      block: t?.block,
+      rotations: t?.rotations,
+      serveZones: t?.serveZones,
+      attackTargetZones: t?.attackTargetZones,
+      players: (t?.players || []).slice(0, 8),
+    };
+  };
+
+  const payload = {
+    ourMatches: params.ourScouts.map((s) => ({
+      title: s.title,
+      stats: summarize(s.parsedStats, s.ourSide === 'AWAY' ? 'AWAY' : 'HOME'),
+    })),
+    opponentMatches: params.opponentScouts.map((s) => ({
+      title: s.title,
+      stats: summarize(s.parsedStats, s.opponentSide === 'AWAY' ? 'AWAY' : 'HOME'),
+    })),
+  };
+
+  const prompt =
+    `Prepara il Piano Gara contro ${params.opponentName || 'l\'avversario selezionato'}.\n` +
+    `Dati combinati degli scout (.dvw):\n${JSON.stringify(payload)}`;
+
+  return await generateWithGemini(prompt, {
+    systemInstruction,
+    temperature: 0.4,
+    maxOutputTokens: 1800,
+  });
+}
+
+/**
+ * Analisi AI multimodale di una clip video di pallavolo
+ */
+export async function analyzeVideoClipWithGemini(params: {
+  base64Data: string;
+  mimeType: string;
+  focusNote?: string;
+}): Promise<string> {
+  const apiKey = process.env.GEMINI_API_KEY || GEMINI_API_KEY;
+  if (!apiKey) {
+    throw new Error('GEMINI_API_KEY non configurata nelle variabili d\'ambiente.');
+  }
+
+  const systemInstruction =
+    "Sei uno scoutman professionista di pallavolo. Analizza la clip video caricata e riconosci ogni situazione di gioco visibile: " +
+    "1) Tipo di battuta e qualità della ricezione; 2) Scelta dell'alzatore e tipo di palla; 3) Direzione e colpo d'attacco; " +
+    "4) Piazzamento muro e difesa; 5) Errore o punto decisivo + consiglio tecnico/tattico per allenatore e giocatori. " +
+    "Usa timestamp approssimativi (es. 00:04) quando descrivi le azioni.";
+
+  const promptText = params.focusNote
+    ? `Analizza questa clip video di pallavolo. Focus richiesto dallo scoutman: ${params.focusNote}`
+    : 'Analizza questa clip video di pallavolo descrivendo le azioni, i fondamentali, eventuali errori tecnici e suggerimenti tattici.';
+
+  const modelsToTry = [DEFAULT_MODEL, ...FALLBACK_MODELS.filter((m) => m !== DEFAULT_MODEL)];
+  let lastError: Error | null = null;
+
+  for (const model of modelsToTry) {
+    try {
+      const url = `${BASE_URL}/${model}:generateContent?key=${apiKey}`;
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          contents: [
+            {
+              parts: [
+                {
+                  inlineData: {
+                    mimeType: params.mimeType,
+                    data: params.base64Data,
+                  },
+                },
+                { text: promptText },
+              ],
+            },
+          ],
+          generationConfig: {
+            temperature: 0.35,
+            maxOutputTokens: 1400,
+          },
+        }),
+      });
+
+      if (!response.ok) {
+        const errText = await response.text();
+        throw new Error(`Gemini Video (${model} HTTP ${response.status}): ${errText}`);
+      }
+
+      const data = (await response.json()) as any;
+      const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (text) return text.trim();
+    } catch (err: any) {
+      lastError = err;
+    }
+  }
+
+  throw lastError || new Error('Impossibile analizzare la clip video con Gemini.');
+}

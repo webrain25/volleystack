@@ -22,6 +22,7 @@ import { useAuthStore } from '../store/authStore';
 import { Link, Navigate } from 'react-router-dom';
 import { motion, AnimatePresence, type Variants } from 'framer-motion';
 import BirthdayAlerts from '../components/BirthdayAlerts';
+import MedicalCertificateAlerts from '../components/MedicalCertificateAlerts';
 
 export default function Dashboard() {
   const { user } = useAuthStore();
@@ -237,6 +238,11 @@ export default function Dashboard() {
       {/* Birthday Alert Banner (if upcoming within 14 days or today) */}
       <motion.div variants={itemVariants}>
         <BirthdayAlerts members={teamMembers} variant="banner" />
+      </motion.div>
+
+      {/* Medical Certificate Alert Banner */}
+      <motion.div variants={itemVariants}>
+        <MedicalCertificateAlerts teamId={teamId} />
       </motion.div>
 
       {/* 2. Paste Reminder Banner (Se presente) */}
