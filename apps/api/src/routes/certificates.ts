@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { hasPermission } from '../lib/permissions';
 import { buildMedicalExpiryEmailHtml, isEmailConfigured, sendEmail } from '../lib/email';
+import { extractMedicalCertificateWithGemini } from '../lib/gemini';
 
 export type CertificateHealthStatus = 'VALID' | 'EXPIRING_SOON' | 'EXPIRED' | 'MISSING';
 
@@ -350,4 +351,36 @@ export default async function certificateRoutes(fastify: FastifyInstance) {
       });
     }
   );
+
+  // Parse a medical certificate image/PDF with Gemini AI
+  fastify.post('/parse-ai', { preHandler: [fastify.authenticate] }, async (request, reply) => {
+    const { teamId } = request.params as { teamId: string };
+
+    const requester = await prisma.teamMember.findUnique({
+      where: { userId_teamId: { userId: request.user.id, teamId } },
+    });
+    if (!requester) {
+      return reply.status(403).send({ error: 'Non fai parte di questa squadra.' });
+    }
+
+    const schema = z.object({
+      base64Data: z.string().min(50, 'File mancante.'),
+      mimeType: z.string().default('image/jpeg'),
+    });
+
+    const parsed = schema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'File certificato non valido.' });
+    }
+
+    try {
+      const extracted = await extractMedicalCertificateWithGemini(parsed.data);
+      return reply.send(extracted);
+    } catch (err: any) {
+      fastify.log.error(err, 'Medical certificate AI parse failed');
+      return reply.status(500).send({
+        error: err?.message || 'Impossibile leggere il certificato automaticamente.',
+      });
+    }
+  });
 }

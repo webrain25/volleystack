@@ -341,3 +341,86 @@ export async function analyzeVideoClipWithGemini(params: {
 
   throw lastError || new Error('Impossibile analizzare la clip video con Gemini.');
 }
+
+/**
+ * Estrae tipologia, data di rilascio e scadenza da foto o PDF di un certificato medico
+ */
+export async function extractMedicalCertificateWithGemini(params: {
+  base64Data: string;
+  mimeType: string;
+}): Promise<{
+  type: 'AGONISTIC' | 'NON_AGONISTIC';
+  issuedAt: string | null;
+  expiresAt: string | null;
+  athleteName: string | null;
+  summary: string;
+}> {
+  const apiKey = process.env.GEMINI_API_KEY || GEMINI_API_KEY;
+  if (!apiKey) {
+    throw new Error('GEMINI_API_KEY non configurata nelle variabili d\'ambiente.');
+  }
+
+  const systemInstruction =
+    "Sei un assistente amministrativo per società sportive italiane di pallavolo. " +
+    "Analizza l'immagine o il PDF di un certificato medico sportivo italiano ed estrai i dati chiave. " +
+    "Rispondi SOLO con un oggetto JSON valido (senza markdown né backtick) con questa struttura esatta:\n" +
+    '{"type":"AGONISTIC"|"NON_AGONISTIC","issuedAt":"YYYY-MM-DD"|null,"expiresAt":"YYYY-MM-DD"|null,"athleteName":string|null,"summary":string}\n' +
+    "Regole: se è indicato 'idoneità agonistica' o 'attività sportiva agonistica' usa AGONISTIC, altrimenti NON_AGONISTIC. " +
+    "Se la data di scadenza non è scritta esplicitamente ma c'è la data di rilascio e la validità (es. 1 anno), calcola expiresAt.";
+
+  const modelsToTry = [DEFAULT_MODEL, ...FALLBACK_MODELS.filter((m) => m !== DEFAULT_MODEL)];
+  let lastError: Error | null = null;
+
+  for (const model of modelsToTry) {
+    try {
+      const url = `${BASE_URL}/${model}:generateContent?key=${apiKey}`;
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          contents: [
+            {
+              parts: [
+                {
+                  inlineData: {
+                    mimeType: params.mimeType,
+                    data: params.base64Data,
+                  },
+                },
+                { text: 'Estrai tipo, data rilascio, data scadenza e nome atleta dal certificato medico.' },
+              ],
+            },
+          ],
+          generationConfig: {
+            temperature: 0.1,
+            maxOutputTokens: 400,
+          },
+        }),
+      });
+
+      if (!response.ok) {
+        const errText = await response.text();
+        throw new Error(`Gemini Cert (${model} HTTP ${response.status}): ${errText}`);
+      }
+
+      const data = (await response.json()) as any;
+      const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (raw) {
+        const cleaned = raw.replace(/```json/gi, '').replace(/```/g, '').trim();
+        const parsed = JSON.parse(cleaned);
+        return {
+          type: parsed.type === 'NON_AGONISTIC' ? 'NON_AGONISTIC' : 'AGONISTIC',
+          issuedAt: parsed.issuedAt || null,
+          expiresAt: parsed.expiresAt || null,
+          athleteName: parsed.athleteName || null,
+          summary: parsed.summary || 'Dati estratti dal certificato.',
+        };
+      }
+    } catch (err: any) {
+      lastError = err;
+    }
+  }
+
+  throw lastError || new Error('Impossibile leggere il certificato con AI.');
+}

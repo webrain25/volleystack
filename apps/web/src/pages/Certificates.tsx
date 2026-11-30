@@ -16,6 +16,9 @@ import {
   Send,
   X,
   Info,
+  Sparkles,
+  Upload,
+  Loader2,
 } from 'lucide-react';
 
 type CertStatus = 'VALID' | 'EXPIRING_SOON' | 'EXPIRED' | 'MISSING';
@@ -87,6 +90,97 @@ export default function Certificates() {
   const [expiresAt, setExpiresAt] = useState('');
   const [documentUrl, setDocumentUrl] = useState('');
   const [notes, setNotes] = useState('');
+  const [aiScanning, setAiScanning] = useState(false);
+  const [aiScanMsg, setAiScanMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const openDocument = async (url: string) => {
+    if (!url.startsWith('data:')) {
+      window.open(url, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    const res = await fetch(url);
+    const blob = await res.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    window.open(blobUrl, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleCertificateFileUpload = async (file?: File) => {
+    if (!file) return;
+    setAiScanning(true);
+    setAiScanMsg(null);
+
+    try {
+      let dataUrl = '';
+      let mimeType = file.type || 'image/jpeg';
+
+      if (file.type.startsWith('image/')) {
+        dataUrl = await new Promise<string>((resolve, reject) => {
+          const img = new Image();
+          const objUrl = URL.createObjectURL(file);
+          img.onload = () => {
+            const maxDim = 1200;
+            let { width, height } = img;
+            if (width > maxDim || height > maxDim) {
+              const ratio = Math.min(maxDim / width, maxDim / height);
+              width = Math.round(width * ratio);
+              height = Math.round(height * ratio);
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+              reject(new Error('Canvas non supportato'));
+              return;
+            }
+            ctx.drawImage(img, 0, 0, width, height);
+            URL.revokeObjectURL(objUrl);
+            resolve(canvas.toDataURL('image/jpeg', 0.82));
+          };
+          img.onerror = () => {
+            URL.revokeObjectURL(objUrl);
+            reject(new Error('Impossibile leggere immagine'));
+          };
+          img.src = objUrl;
+        });
+        mimeType = 'image/jpeg';
+      } else {
+        if (file.size > 3 * 1024 * 1024) {
+          throw new Error('Il PDF supera i 3 MB. Carica un PDF più leggero o una foto.');
+        }
+        dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+      }
+
+      const base64Data = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
+      setDocumentUrl(dataUrl);
+
+      const res = await api.post(`/teams/${activeTeamId}/certificates/parse-ai`, {
+        base64Data,
+        mimeType,
+      });
+
+      if (res.data?.type) setCertType(res.data.type);
+      if (res.data?.issuedAt) setIssuedAt(res.data.issuedAt);
+      if (res.data?.expiresAt) setExpiresAt(res.data.expiresAt);
+
+      setAiScanMsg({
+        ok: true,
+        text: `AI ha letto il certificato${res.data?.athleteName ? ` (${res.data.athleteName})` : ''}: ${res.data?.summary || 'verifica le date qui sotto e premi Salva.'}`,
+      });
+    } catch (err: any) {
+      setAiScanMsg({
+        ok: false,
+        text: err.response?.data?.error || err.message || 'Lettura AI non riuscita: inserisci le date manualmente.',
+      });
+    } finally {
+      setAiScanning(false);
+    }
+  };
 
   const { data, isLoading } = useQuery<CertificatesResponse>({
     queryKey: ['certificates', activeTeamId],
@@ -156,6 +250,7 @@ export default function Certificates() {
     setExpiresAt(toInputDate(item.certificate?.expiresAt));
     setDocumentUrl(item.certificate?.documentUrl || '');
     setNotes(item.certificate?.notes || '');
+    setAiScanMsg(null);
   };
 
   const handleSave = (e: React.FormEvent) => {
@@ -405,15 +500,14 @@ export default function Certificates() {
 
                 <div className="flex items-center gap-2 shrink-0 flex-wrap">
                   {item.certificate?.documentUrl && (
-                    <a
-                      href={item.certificate.documentUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-hover border border-border text-xs font-semibold text-text-primary hover:border-[#38BDF8]"
+                    <button
+                      type="button"
+                      onClick={() => openDocument(item.certificate!.documentUrl!)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-hover border border-border text-xs font-semibold text-text-primary hover:border-[#38BDF8] cursor-pointer"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
                       Documento
-                    </a>
+                    </button>
                   )}
 
                   {data?.canManage && item.status !== 'VALID' && (
@@ -471,6 +565,48 @@ export default function Certificates() {
             </div>
 
             <form onSubmit={handleSave} className="space-y-4">
+              {/* AI Automatic Certificate Scan */}
+              <div className="space-y-2">
+                <label className="flex items-center justify-center gap-2.5 p-3.5 border-2 border-dashed border-[#38BDF8]/40 hover:border-[#38BDF8] rounded-2xl bg-[#38BDF8]/5 cursor-pointer transition-colors">
+                  {aiScanning ? (
+                    <>
+                      <Loader2 className="w-4 h-4 text-[#38BDF8] animate-spin" />
+                      <span className="text-xs font-bold text-[#38BDF8]">
+                        Lettura automatica certificato con AI...
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-4 h-4 text-[#38BDF8]" />
+                      <Upload className="w-4 h-4 text-slate-300" />
+                      <span className="text-xs font-bold text-white">
+                        Carica Foto o PDF (AI legge scadenza)
+                      </span>
+                    </>
+                  )}
+                  <input
+                    type="file"
+                    accept="image/*,application/pdf"
+                    disabled={aiScanning}
+                    className="hidden"
+                    onChange={(e) => handleCertificateFileUpload(e.target.files?.[0])}
+                  />
+                </label>
+
+                {aiScanMsg && (
+                  <div
+                    className={`p-2.5 rounded-xl text-[11px] flex items-start gap-2 ${
+                      aiScanMsg.ok
+                        ? 'bg-emerald-500/15 border border-emerald-500/30 text-emerald-300'
+                        : 'bg-amber-500/15 border border-amber-500/30 text-amber-300'
+                    }`}
+                  >
+                    <Sparkles className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    <span>{aiScanMsg.text}</span>
+                  </div>
+                )}
+              </div>
+
               <div>
                 <label className="block text-xs font-bold text-slate-300 mb-1.5">Tipologia</label>
                 <select
@@ -511,15 +647,39 @@ export default function Certificates() {
 
               <div>
                 <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                  Link Documento / Drive / PDF (opzionale)
+                  Documento Allegato o Link Drive (opzionale)
                 </label>
-                <input
-                  type="url"
-                  value={documentUrl}
-                  onChange={(e) => setDocumentUrl(e.target.value)}
-                  placeholder="https://drive.google.com/..."
-                  className="w-full px-3 py-2.5 bg-[#070B12] border border-white/15 rounded-xl text-sm text-white focus:outline-none focus:border-[#38BDF8]"
-                />
+                {documentUrl.startsWith('data:') ? (
+                  <div className="flex items-center justify-between px-3 py-2.5 bg-[#070B12] border border-emerald-500/30 rounded-xl text-xs">
+                    <span className="text-emerald-300 font-bold flex items-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4" /> File certificato allegato
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openDocument(documentUrl)}
+                        className="text-[#38BDF8] font-bold hover:underline cursor-pointer"
+                      >
+                        Apri
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDocumentUrl('')}
+                        className="text-red-400 font-bold hover:underline cursor-pointer"
+                      >
+                        Rimuovi
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <input
+                    type="url"
+                    value={documentUrl}
+                    onChange={(e) => setDocumentUrl(e.target.value)}
+                    placeholder="https://drive.google.com/..."
+                    className="w-full px-3 py-2.5 bg-[#070B12] border border-white/15 rounded-xl text-sm text-white focus:outline-none focus:border-[#38BDF8]"
+                  />
+                )}
               </div>
 
               <div>
