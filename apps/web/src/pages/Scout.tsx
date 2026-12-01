@@ -5,6 +5,7 @@ import { useAuthStore } from '../store/authStore';
 import CourtZoneHeatmap from '../components/CourtZoneHeatmap';
 import LiveScoutRecorder from '../components/LiveScoutRecorder';
 import VideoMatchAnalyzer from '../components/VideoMatchAnalyzer';
+import ScoutCharts from '../components/ScoutCharts';
 import {
   Activity,
   Upload,
@@ -596,6 +597,9 @@ export default function Scout() {
                         </table>
                       </div>
                     </div>
+
+                    {/* Visual Analytics Charts (Distribution, Set Efficiency, Rotations) */}
+                    <ScoutCharts teamStats={activePlayerStats} />
 
                     {/* Court Heatmaps (Serve & Attack Zones) */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

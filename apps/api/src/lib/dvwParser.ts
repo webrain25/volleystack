@@ -33,6 +33,37 @@ export interface RotationStats {
   attEffPct: number;
 }
 
+export interface AttackDistributionItem {
+  key: string;
+  label: string;
+  total: number;
+  pct: number;
+  kill: number;
+  error: number;
+  blocked: number;
+  killPct: number;
+  effPct: number;
+}
+
+export interface SetBreakdownItem {
+  set: number;
+  serveTotal: number;
+  serveAce: number;
+  serveError: number;
+  recTotal: number;
+  recPos: number;
+  recPerf: number;
+  recPosPct: number;
+  recPerfPct: number;
+  attTotal: number;
+  attKill: number;
+  attError: number;
+  attBlocked: number;
+  attKillPct: number;
+  attEffPct: number;
+  blockKill: number;
+}
+
 export interface TeamAggregateStats {
   name: string;
   setsWon: number;
@@ -45,6 +76,8 @@ export interface TeamAggregateStats {
   rotations: RotationStats[];
   serveZones: Record<string, number>;
   attackTargetZones: Record<string, number>;
+  attackDistribution: AttackDistributionItem[];
+  setBreakdown: SetBreakdownItem[];
   players: ParsedPlayerStats[];
 }
 
@@ -274,10 +307,18 @@ export function parseDvwFile(content: string): ParsedDvwResult {
     const cols = rawLine.split(';');
     const code = (cols[0] || '').trim();
 
+    // If col[8] explicitly carries the set number (Click&Scout / DV), sync currentSet accurately
+    const colSet = parseInt((cols[8] || '').trim(), 10);
+    if (!isNaN(colSet) && colSet >= 1 && colSet <= 5) {
+      currentSet = colSet;
+    }
+
     // Set marker e.g. **1set
     const setMarker = code.match(/^\*\*(\d)set/i);
     if (setMarker) {
-      currentSet = parseInt(setMarker[1], 10) || currentSet;
+      if (isNaN(colSet)) {
+        currentSet = parseInt(setMarker[1], 10) || currentSet;
+      }
       homeScore = 0;
       awayScore = 0;
       continue;
@@ -442,6 +483,7 @@ export function parseDvwFile(content: string): ParsedDvwResult {
   }
 
   const buildTeamAggregate = (
+    side: TeamSide,
     name: string,
     setsWon: number,
     totalPoints: number,
@@ -457,6 +499,104 @@ export function parseDvwFile(content: string): ParsedDvwResult {
       })
       .filter((p) => p.serve.total + p.reception.total + p.attack.total + p.block.total + p.dig.total > 0)
       .sort((a, b) => b.points - a.points || a.number - b.number);
+
+    const sideActions = actions.filter((a) => a.side === side);
+
+    // 1. Attack Distribution by startZone
+    const distBuckets: Record<string, { label: string; total: number; kill: number; error: number; blocked: number }> = {
+      Z4: { label: 'Banda (Z4)', total: 0, kill: 0, error: 0, blocked: 0 },
+      Z3: { label: 'Centro (Z3)', total: 0, kill: 0, error: 0, blocked: 0 },
+      Z2: { label: 'Opposto (Z2)', total: 0, kill: 0, error: 0, blocked: 0 },
+      BACK: { label: '2ª Linea / Pipe', total: 0, kill: 0, error: 0, blocked: 0 },
+    };
+
+    // 2. Per-Set Breakdown
+    const setMap = new Map<number, SetBreakdownItem>();
+    const ensureSet = (s: number): SetBreakdownItem => {
+      if (!setMap.has(s)) {
+        setMap.set(s, {
+          set: s,
+          serveTotal: 0,
+          serveAce: 0,
+          serveError: 0,
+          recTotal: 0,
+          recPos: 0,
+          recPerf: 0,
+          recPosPct: 0,
+          recPerfPct: 0,
+          attTotal: 0,
+          attKill: 0,
+          attError: 0,
+          attBlocked: 0,
+          attKillPct: 0,
+          attEffPct: 0,
+          blockKill: 0,
+        });
+      }
+      return setMap.get(s)!;
+    };
+
+    for (const a of sideActions) {
+      const sb = ensureSet(a.set);
+      if (a.skill === 'S') {
+        sb.serveTotal += 1;
+        if (a.grade === '#') sb.serveAce += 1;
+        if (a.grade === '=') sb.serveError += 1;
+      } else if (a.skill === 'R') {
+        sb.recTotal += 1;
+        if (a.grade === '#') {
+          sb.recPerf += 1;
+          sb.recPos += 1;
+        } else if (a.grade === '+') {
+          sb.recPos += 1;
+        }
+      } else if (a.skill === 'A') {
+        sb.attTotal += 1;
+        if (a.grade === '#') sb.attKill += 1;
+        else if (a.grade === '=') sb.attError += 1;
+        else if (a.grade === '/') sb.attBlocked += 1;
+
+        let bKey = '';
+        if (a.startZone === '4') bKey = 'Z4';
+        else if (a.startZone === '3') bKey = 'Z3';
+        else if (a.startZone === '2') bKey = 'Z2';
+        else if (a.startZone && ['1', '5', '6', '7', '8', '9'].includes(a.startZone)) bKey = 'BACK';
+
+        if (bKey) {
+          distBuckets[bKey].total += 1;
+          if (a.grade === '#') distBuckets[bKey].kill += 1;
+          else if (a.grade === '=') distBuckets[bKey].error += 1;
+          else if (a.grade === '/') distBuckets[bKey].blocked += 1;
+        }
+      } else if (a.skill === 'B' && a.grade === '#') {
+        sb.blockKill += 1;
+      }
+    }
+
+    const totalDistAttacks = Object.values(distBuckets).reduce((acc, b) => acc + b.total, 0);
+    const attackDistribution: AttackDistributionItem[] = Object.entries(distBuckets).map(([key, b]) => ({
+      key,
+      label: b.label,
+      total: b.total,
+      pct: pct(b.total, totalDistAttacks),
+      kill: b.kill,
+      error: b.error,
+      blocked: b.blocked,
+      killPct: pct(b.kill, b.total),
+      effPct: b.total ? Math.round(((b.kill - b.error - b.blocked) / b.total) * 1000) / 10 : 0,
+    }));
+
+    const setBreakdown: SetBreakdownItem[] = Array.from(setMap.values())
+      .sort((a, b) => a.set - b.set)
+      .map((sb) => ({
+        ...sb,
+        recPosPct: pct(sb.recPos, sb.recTotal),
+        recPerfPct: pct(sb.recPerf, sb.recTotal),
+        attKillPct: pct(sb.attKill, sb.attTotal),
+        attEffPct: sb.attTotal
+          ? Math.round(((sb.attKill - sb.attError - sb.attBlocked) / sb.attTotal) * 1000) / 10
+          : 0,
+      }));
 
     const agg: TeamAggregateStats = {
       name,
@@ -476,6 +616,8 @@ export function parseDvwFile(content: string): ParsedDvwResult {
       })),
       serveZones,
       attackTargetZones,
+      attackDistribution,
+      setBreakdown,
       players,
     };
 
@@ -516,6 +658,7 @@ export function parseDvwFile(content: string): ParsedDvwResult {
     finalScore: `${homeSetsWon}-${awaySetsWon}`,
     setsSummary,
     home: buildTeamAggregate(
+      'HOME',
       homeTeam,
       homeSetsWon,
       homeTotalPoints,
@@ -525,6 +668,7 @@ export function parseDvwFile(content: string): ParsedDvwResult {
       homeAttackZones
     ),
     away: buildTeamAggregate(
+      'AWAY',
       awayTeam,
       awaySetsWon,
       awayTotalPoints,
