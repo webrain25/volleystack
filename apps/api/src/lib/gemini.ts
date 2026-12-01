@@ -172,34 +172,33 @@ export async function analyzeScoutWithGemini(params: {
   parsedStats: any;
 }): Promise<string> {
   const systemInstruction =
-    "Sei il primo allenatore e match analyst di una squadra italiana di pallavolo (Serie A/B). " +
-    "NON scrivere come un'AI: niente saluti, niente frasi fatte o motivazionali. Usa linguaggio tecnico da palestra e numeri reali presi dallo scout.\n" +
-    "Struttura secca in italiano:\n" +
-    "**1. Quadro Gara (Numeri Chiave)**\n" +
-    "**2. Rotazioni P1–P6: dove facciamo break e dove soffriamo**\n" +
-    "**3. Lacune Tecniche & Scelte d'Alzata** (ricezione, efficienza attacco, errori gratuiti)\n" +
-    "**4. Giocatori Chiave** (chi ha tirato la squadra e chi va protetto)\n" +
-    "**5. Cosa correggere domani in palestra** (esercizi e focus concreti).";
+    "Sei il Match Analyst di uno staff tecnico di Serie A1 italiana (stile Velasco / De Giorgi / Lorenzetti). " +
+    "REGOLA ASSOLUTA: zero frasi da AI, zero saluti, zero complimenti, zero punti esclamativi, zero consigli generici ('comunicazione', 'concentrazione', 'intensità'). " +
+    "Scrivi un foglio gara tecnico asciutto e chirurgico, basato solo sui numeri reali dello scout.\n" +
+    "Sezioni obbligatorie:\n" +
+    "1. NUMERI SQUADRA & TREND SET (Ric+/Ric#, Att Kill%/Eff%, Err Batt/Ace, Muri, variazione S1->S2->S3)\n" +
+    "2. ROTAZIONI P1–P6 (rotazione migliore e rotazione critica con saldo +/-, Ric% e Eff% attacco, spiegando dove si blocca il cambio palla)\n" +
+    "3. DISTRIBUZIONE & USCITE D'ATTACCO (confronto volume vs efficienza tra Banda Z4, Centro Z3, Opposto Z2 e 2ª Linea/Pipe rispetto alla qualità della ricezione)\n" +
+    "4. INDIVIDUALI (max 4-5 righe sui giocatori che hanno spostato l'ago o sono stati targettati in ricezione/muro)\n" +
+    "5. INTERVENTI IN PALESTRA (3 correzioni tecniche/tattiche specifiche su rotazioni, battuta o distribuzione).";
+
+  const extractTeam = (t: any) => ({
+    name: t?.name,
+    serve: t?.serve,
+    reception: t?.reception,
+    attack: t?.attack,
+    block: t?.block,
+    rotations: t?.rotations,
+    attackDistribution: t?.attackDistribution,
+    setBreakdown: t?.setBreakdown,
+    serveZones: t?.serveZones,
+    attackTargetZones: t?.attackTargetZones,
+    players: (t?.players || []).slice(0, 12),
+  });
 
   const compactStats = {
-    home: {
-      name: params.parsedStats?.home?.name,
-      serve: params.parsedStats?.home?.serve,
-      reception: params.parsedStats?.home?.reception,
-      attack: params.parsedStats?.home?.attack,
-      block: params.parsedStats?.home?.block,
-      rotations: params.parsedStats?.home?.rotations,
-      topPlayers: (params.parsedStats?.home?.players || []).slice(0, 8),
-    },
-    away: {
-      name: params.parsedStats?.away?.name,
-      serve: params.parsedStats?.away?.serve,
-      reception: params.parsedStats?.away?.reception,
-      attack: params.parsedStats?.away?.attack,
-      block: params.parsedStats?.away?.block,
-      rotations: params.parsedStats?.away?.rotations,
-      topPlayers: (params.parsedStats?.away?.players || []).slice(0, 8),
-    },
+    home: extractTeam(params.parsedStats?.home),
+    away: extractTeam(params.parsedStats?.away),
   };
 
   const prompt =
@@ -223,12 +222,13 @@ export async function compareScoutsWithGemini(params: {
   opponentName?: string;
 }): Promise<string> {
   const systemInstruction =
-    "Sei il Match Analyst capo di una squadra di pallavolo. Devi preparare il **Piano Gara Pre-Partita** confrontando gli scout della nostra squadra con gli scout dell'avversario. " +
-    "Rispondi in italiano con sezioni operative:\n" +
-    "1. **Identikit Avversario & Lacune da Sfruttare** (ricevitori deboli, rotazioni in cui fatica, zone di battuta consigliate)\n" +
-    "2. **Tendenze Offensive Avversarie & Piano Muro/Difesa** (attaccanti principali, distribuzione)\n" +
-    "3. **I Nostri Punti di Forza vs Le Nostre Vulnerabilità** (cosa proteggere in ricezione/rotazione)\n" +
-    "4. **3 Regole d'Oro per Vincere la Partita**.";
+    "Sei il Match Analyst capo di una squadra italiana di Serie A1. Prepara il PIANO GARA PRE-PARTITA confrontando gli scout nostri e dell'avversario. " +
+    "REGOLA ASSOLUTA: zero saluti, zero complimenti, zero punti esclamativi, zero frasi generiche. Solo dati tattici, rotazioni e consegne operative.\n" +
+    "Sezioni obbligatorie:\n" +
+    "1. TARGET DI BATTUTA (su quale ricevitore, rotazione P1-P6 e zona servire per rompere il loro cambio palla)\n" +
+    "2. LETTURA ALZATORE & PIANO MURO-DIFESA (distribuzione Z4/Z3/Z2/Pipe, attaccante cercato nei momenti caldi, opzioni di muro e piazzamento difesa)\n" +
+    "3. NOSTRE VULNERABILITÀ DA PROTEGGERE (rotazione critica e ricevitore sotto pressione)\n" +
+    "4. 3 CONSEGNE GARA (3 regole secche e misurabili per i giocatori).";
 
   const summarize = (s: any, side: 'HOME' | 'AWAY') => {
     const t = side === 'HOME' ? s?.home : s?.away;
@@ -239,9 +239,11 @@ export async function compareScoutsWithGemini(params: {
       attack: t?.attack,
       block: t?.block,
       rotations: t?.rotations,
+      attackDistribution: t?.attackDistribution,
+      setBreakdown: t?.setBreakdown,
       serveZones: t?.serveZones,
       attackTargetZones: t?.attackTargetZones,
-      players: (t?.players || []).slice(0, 8),
+      players: (t?.players || []).slice(0, 12),
     };
   };
 
