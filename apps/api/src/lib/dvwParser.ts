@@ -196,7 +196,8 @@ export function parseDvwFile(content: string): ParsedDvwResult {
   const setsSummary: Array<{ set: number; homePoints: number; awayPoints: number }> = [];
   setLines.forEach((line, i) => {
     const parts = line.split(';').map((s) => s.trim());
-    // Typical DV format: True;25-20;... or 1;25;20;...
+    if (parts[0]?.toLowerCase() === 'false') return;
+    // Typical DV format: True;8-4;16-12;21-13;25-16;22; -> take the LAST score pair (final set score)
     let hp = 0;
     let ap = 0;
     for (const part of parts) {
@@ -204,7 +205,6 @@ export function parseDvwFile(content: string): ParsedDvwResult {
       if (scoreMatch) {
         hp = parseInt(scoreMatch[1], 10);
         ap = parseInt(scoreMatch[2], 10);
-        break;
       }
     }
     if (hp === 0 && ap === 0 && parts.length >= 3) {
@@ -312,12 +312,12 @@ export function parseDvwFile(content: string): ParsedDvwResult {
       continue;
     }
 
-    // Standard skill code: [*/a][01-99][S|R|E|A|B|D|F][hitType][grade]...
-    const skillMatch = code.match(/^(\*|a)(\d{2})([SREABDF])(.)([#+!\-/=])/i);
+    // Standard skill code: [*/a][01-99 or $$][S|R|E|A|B|D|F][hitType][grade]...
+    const skillMatch = code.match(/^(\*|a)(\d{2}|\$\$)([SREABDF])(.)([#+!\-/=])/i);
     if (!skillMatch) continue;
 
     const side: TeamSide = skillMatch[1] === '*' ? 'HOME' : 'AWAY';
-    const playerNumber = parseInt(skillMatch[2], 10);
+    const playerNumber = skillMatch[2] === '$$' ? 0 : parseInt(skillMatch[2], 10);
     const skill = skillMatch[3].toUpperCase() as SkillCode;
     const ballType = skillMatch[4];
     const grade = skillMatch[5] as GradeCode;
@@ -340,7 +340,13 @@ export function parseDvwFile(content: string): ParsedDvwResult {
 
     const playersMap = side === 'HOME' ? homePlayersMap : awayPlayersMap;
     if (!playersMap.has(playerNumber)) {
-      playersMap.set(playerNumber, createEmptyPlayer(playerNumber));
+      playersMap.set(
+        playerNumber,
+        createEmptyPlayer(
+          playerNumber,
+          playerNumber === 0 ? 'Squadra Avversaria ($$)' : `#${playerNumber}`
+        )
+      );
     }
     const player = playersMap.get(playerNumber)!;
     const rotIdx = (side === 'HOME' ? homeSetterRot : awaySetterRot) - 1;
@@ -422,10 +428,16 @@ export function parseDvwFile(content: string): ParsedDvwResult {
       });
   }
 
-  if (homeSetsWon === 0 && awaySetsWon === 0 && setsSummary.length > 0) {
+  if (setsSummary.length > 0) {
+    let calcH = 0;
+    let calcA = 0;
     for (const s of setsSummary) {
-      if (s.homePoints > s.awayPoints) homeSetsWon += 1;
-      else if (s.awayPoints > s.homePoints) awaySetsWon += 1;
+      if (s.homePoints > s.awayPoints) calcH += 1;
+      else if (s.awayPoints > s.homePoints) calcA += 1;
+    }
+    if (calcH + calcA >= homeSetsWon + awaySetsWon) {
+      homeSetsWon = calcH;
+      awaySetsWon = calcA;
     }
   }
 
